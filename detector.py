@@ -3,6 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit, unquote
 
+
 SUSPICIOUS_WORDS = {
     "login", "verify", "account", "update",
     "password", "banking", "confirm", "gift",
@@ -10,14 +11,32 @@ SUSPICIOUS_WORDS = {
     "credential", "authenticate", "recover"
 }
 
+
 URL_SHORTENERS = {
     "bit.ly", "tinyurl.com", "t.co",
     "is.gd", "cutt.ly", "shorturl.at",
     "rb.gy", "ow.ly"
 }
 
+
 SUSPICIOUS_PORTS = {
     21, 22, 23, 2323, 4444, 8080, 8443
+}
+
+
+# Legitimate tunnelling services that can also be
+# used to expose temporary websites publicly.
+# Their presence is a risk signal, not proof of phishing.
+TUNNEL_HOSTING_DOMAINS = {
+    "trycloudflare.com",
+    "ngrok-free.app",
+    "ngrok.io",
+    "ngrok.app",
+    "serveo.net",
+    "loclx.io",
+    "localhost.run",
+    "pinggy.link",
+    "tunnelmole.net"
 }
 
 
@@ -37,7 +56,9 @@ def analyze_url(url):
         parsed = urlsplit(url)
 
         if parsed.scheme.lower() not in ("http", "https"):
-            raise ValueError("Only HTTP and HTTPS URLs are supported.")
+            raise ValueError(
+                "Only HTTP and HTTPS URLs are supported."
+            )
 
         hostname = parsed.hostname
 
@@ -57,6 +78,7 @@ def analyze_url(url):
     try:
         ipaddress.ip_address(hostname)
         is_ip = True
+
     except ValueError:
         try:
             ascii_hostname = hostname.encode("idna").decode("ascii")
@@ -152,6 +174,23 @@ def analyze_url(url):
     # 12. Multiple @ symbols
     if url.count("@") > 1:
         add_risk(10, "URL contains multiple @ symbols")
+
+    # 13. Suspicious hosting infrastructure
+    if not is_ip:
+        matched_hosting = next(
+            (
+                domain for domain in sorted(TUNNEL_HOSTING_DOMAINS)
+                if hostname == domain or hostname.endswith("." + domain)
+            ),
+            None
+        )
+
+        if matched_hosting:
+            add_risk(
+                20,
+                f"URL uses a public tunnelling/hosting service: "
+                f"{matched_hosting}"
+            )
 
     # Final score
     score = min(score, 100)
