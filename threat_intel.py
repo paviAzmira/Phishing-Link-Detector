@@ -1,9 +1,11 @@
 
 import os
 import requests
+import streamlit as st
 from dotenv import load_dotenv
 
 load_dotenv()
+
 
 # --------------------------------------------------
 # 1. PhishTank
@@ -127,14 +129,31 @@ def check_openphish(url):
 # 3. URLhaus
 # --------------------------------------------------
 
+def get_urlhaus_auth_key():
+    """Read URLhaus key from Streamlit Cloud Secrets or local .env."""
+
+    # First try Streamlit Cloud Secrets
+    try:
+        auth_key = st.secrets.get("URLHAUS_AUTH_KEY")
+
+        if auth_key:
+            return str(auth_key).strip()
+
+    except (FileNotFoundError, KeyError, AttributeError):
+        pass
+
+    # Fallback to local environment variables
+    return os.getenv("URLHAUS_AUTH_KEY", "").strip()
+
+
 def check_urlhaus(url):
-    auth_key = os.getenv("URLHAUS_AUTH_KEY")
+    auth_key = get_urlhaus_auth_key()
 
     if not auth_key:
         return {
             "source": "URLhaus",
             "status": "UNAVAILABLE",
-            "message": "URLhaus Auth-Key missing from .env."
+            "message": "URLhaus Auth-Key is not configured."
         }
 
     api_url = "https://urlhaus-api.abuse.ch/v1/url/"
