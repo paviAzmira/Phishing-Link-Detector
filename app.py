@@ -20,7 +20,6 @@ st.set_page_config(
     layout="wide"
 )
 
-# Initialize SQLite database
 initialize_database()
 
 
@@ -134,6 +133,13 @@ h1, h2, h3, p, label {
     color: #a9bdd1;
     font-size: 13px;
     line-height: 1.5;
+}
+
+.intel-stats {
+    color: #9db4ca;
+    font-size: 12px;
+    line-height: 1.8;
+    margin-top: 10px;
 }
 
 .assessment {
@@ -268,7 +274,7 @@ if scan_button:
                 <div class="panel">
                     <div class="panel-label">Heuristic Status</div>
                     <div class="panel-value" style="font-size:27px">
-                        {html.escape(risk_result)}
+                        {html.escape(str(risk_result))}
                     </div>
                     <div class="panel-description">
                         Based on suspicious URL characteristics
@@ -289,8 +295,11 @@ if scan_button:
             )
 
             with st.container(border=True):
-                for reason in result["reasons"]:
-                    st.write("•", reason)
+                if result["reasons"]:
+                    for reason in result["reasons"]:
+                        st.write("•", reason)
+                else:
+                    st.write("No configured suspicious indicators found.")
 
             # --------------------------------------------------
             # THREAT INTELLIGENCE
@@ -306,49 +315,79 @@ if scan_button:
             unverified_sources = []
             not_found_sources = []
 
-            columns = st.columns(3)
+            # Four source cards
+            columns = st.columns(4)
 
             for index, item in enumerate(intel_results):
 
-                source = html.escape(str(item["source"]))
-                status = str(item["status"]).upper()
-                message = html.escape(str(item["message"]))
+                source_name = str(item.get("source", "Unknown"))
+                source = html.escape(source_name)
+                status = str(item.get("status", "UNAVAILABLE")).upper()
+                message = html.escape(
+                    str(item.get("message", "No details available."))
+                )
 
                 if status == "FOUND":
                     color = "#ff647c"
                     icon = "🚨"
-                    found_sources.append(source)
+                    found_sources.append(source_name)
 
                 elif status == "UNVERIFIED":
                     color = "#f4bd50"
                     icon = "⚠️"
-                    unverified_sources.append(source)
+                    unverified_sources.append(source_name)
 
                 elif status == "NOT_FOUND":
                     color = "#40d6a0"
                     icon = "✓"
-                    not_found_sources.append(source)
+                    not_found_sources.append(source_name)
 
                 else:
                     color = "#f4bd50"
                     icon = "⚠️"
-                    unavailable_sources.append(source)
+                    unavailable_sources.append(source_name)
 
-                if index < len(columns):
-                    with columns[index]:
-                        st.markdown(f"""
-                        <div class="intel-card">
-                            <div class="intel-name">
-                                {icon} {source}
-                            </div>
-                            <div class="intel-status" style="color:{color}">
-                                {html.escape(status)}
-                            </div>
-                            <div class="intel-message">
-                                {message}
-                            </div>
+                with columns[index % 4]:
+
+                    st.markdown(f"""
+                    <div class="intel-card">
+                        <div class="intel-name">
+                            {icon} {source}
                         </div>
-                        """, unsafe_allow_html=True)
+                        <div class="intel-status" style="color:{color}">
+                            {html.escape(status)}
+                        </div>
+                        <div class="intel-message">
+                            {message}
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+                    # VirusTotal detection statistics
+                    if source_name == "VirusTotal":
+
+                        stats = [
+                            ("Malicious", item.get("malicious")),
+                            ("Suspicious", item.get("suspicious")),
+                            ("Harmless", item.get("harmless")),
+                            ("Undetected", item.get("undetected"))
+                        ]
+
+                        if any(value is not None for _, value in stats):
+
+                            stats_html = ""
+
+                            for label, value in stats:
+                                if value is not None:
+                                    stats_html += (
+                                        f"<div>{label}: "
+                                        f"<strong>{value}</strong></div>"
+                                    )
+
+                            st.markdown(
+                                f'<div class="intel-stats">{stats_html}</div>',
+                                unsafe_allow_html=True
+                            )
 
             # --------------------------------------------------
             # OVERALL ASSESSMENT
@@ -410,7 +449,7 @@ if scan_button:
             confirmed_sources = [
                 item["source"]
                 for item in intel_results
-                if str(item["status"]).upper() == "FOUND"
+                if str(item.get("status", "")).upper() == "FOUND"
             ]
 
             save_scan(
@@ -436,7 +475,7 @@ if scan_button:
                     A low heuristic score or NOT_FOUND result does not
                     guarantee that a URL is safe. Threat intelligence
                     coverage is incomplete and detection may produce
-                    false positives or false negatives.
+                    false positives and false negatives.
                 </div>
             </div>
             """, unsafe_allow_html=True)
